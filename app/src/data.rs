@@ -202,10 +202,14 @@ pub(crate) struct TextEntry {
     /// Each view that has the text, in [`View::ALL`]'s order, with the
     /// text's index in that view's nodes.
     pub views: Vec<(View, usize)>,
+    /// The page says something in English: an English summary, or a title of
+    /// its own ([`says_something`]); the sitemap lists only these.
+    pub listed: bool,
 }
 
 /// Every text of every view by uid, built once at boot for the server's
-/// render and for search (task 006 M1).
+/// render and for search (task 006 M1), and for the sitemap (which texts say
+/// something).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TextIndex(BTreeMap<String, TextEntry>);
 
@@ -222,10 +226,22 @@ impl TextIndex {
                         en: node.en.clone(),
                         root: node.root.clone(),
                         views: Vec::new(),
+                        listed: false,
                     })
                     .views
                     .push((view, at));
             }
+        }
+        let titles = data.translations.0.get("en").map(|en| &en.titles);
+        for (uid, entry) in &mut texts {
+            entry.listed = says_something(
+                data.blurbs[0].get(uid),
+                titles
+                    .and_then(|titles| titles.get(uid))
+                    .map(String::as_str),
+                &entry.en,
+                &entry.root,
+            );
         }
         TextIndex(texts)
     }
@@ -233,6 +249,11 @@ impl TextIndex {
     /// The text `uid`, `None` when no view has it.
     pub(crate) fn get(&self, uid: &str) -> Option<&TextEntry> {
         self.0.get(uid)
+    }
+
+    /// Whether `uid`'s page is in the sitemap (`TextEntry::listed`); `false` for an unknown uid.
+    pub(crate) fn listed(&self, uid: &str) -> bool {
+        self.get(uid).is_some_and(|entry| entry.listed)
     }
 
     /// The index of `uid` in `view`'s nodes, `None` when the view lacks it.
@@ -256,6 +277,14 @@ impl TextIndex {
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &TextEntry)> {
         self.0.iter().map(|(uid, entry)| (uid.as_str(), entry))
     }
+}
+
+/// Whether a text's page says something in English: its summary is not blank, or its title — `translated` (the
+/// English translation) when not empty, else the graph's `en` — is not empty and not its Pāli title `root`.
+fn says_something(summary: Option<&str>, translated: Option<&str>, en: &str, root: &str) -> bool {
+    let title = translated.filter(|title| !title.is_empty()).unwrap_or(en);
+    summary.is_some_and(|summary| !summary.trim().is_empty())
+        || (!title.is_empty() && title != root)
 }
 
 /// What every route finds in its context: the data, its files' manifest
@@ -408,6 +437,32 @@ mod tests {
             "every view has mn1, in the views menu's order"
         );
         assert!(index.get("not-a-text").is_none());
+    }
+
+    #[test]
+    fn a_text_says_something_with_a_summary_or_a_title_of_its_own() {
+        assert!(says_something(Some("A summary."), None, "", "Root"));
+        assert!(!says_something(Some("  "), None, "", "Root"));
+        assert!(!says_something(None, Some("Root"), "", "Root"));
+        assert!(says_something(None, None, "The Root", "Root"));
+        assert!(!says_something(None, Some(""), "", "Root"));
+    }
+
+    /// The rule on the committed data: 7,308 of the 8,268 texts say something in English.
+    /// English on purpose: the page a crawler reads is the English render. A rule counting
+    /// a title in any language gives the same count on today's data, so this test does not
+    /// tell the two apart; `a_text_says_something_with_a_summary_or_a_title_of_its_own`
+    /// pins the inputs.
+    #[test]
+    fn the_committed_data_lists_7308_texts() {
+        let data = Data::load(&committed()).expect("the committed data");
+        let index = TextIndex::build(&data);
+        assert_eq!(index.iter().count(), 8268, "every uid of the five views");
+        assert_eq!(index.iter().filter(|(_, e)| e.listed).count(), 7308);
+        assert!(!index.listed("an1.17"));
+        assert!(index.listed("mn10"));
+        assert!(index.listed("ds1.1"));
+        assert!(!index.listed("not-a-text"));
     }
 
     #[test]

@@ -116,13 +116,16 @@ pub fn read_href(uid: &str) -> String {
     format!("https://suttacentral.net/{}", encode_component(uid))
 }
 
-/// The text panel.
+/// The text panel. Each neighbour's card is a link to its address (`href_of`), a plain
+/// click on it a pick (`on_pick`).
 #[component]
 pub fn TextPanel(
     /// What it shows.
     text: PanelText,
     /// A neighbour was chosen: its node.
     on_pick: Callback<usize>,
+    /// A neighbour's address, from its uid: the one a click opens.
+    href_of: Callback<String, String>,
     /// The close button.
     on_close: Callback<()>,
     /// A text of the trail was chosen: its position in the trail.
@@ -147,7 +150,11 @@ pub fn TextPanel(
                 <div class="pb-4">
                     {sections
                         .into_iter()
-                        .map(|section| view! { <NeighbourList section=section on_pick=on_pick /> })
+                        .map(|section| {
+                            view! {
+                                <NeighbourList section=section on_pick=on_pick href_of=href_of />
+                            }
+                        })
                         .collect_view()}
                 </div>
             </div>
@@ -237,9 +244,14 @@ fn PanelHeading(item: TextItem, place: String) -> impl IntoView {
     }
 }
 
-/// One link type's neighbours, a folding section of cards (TextPanel.tsx lines 78–88).
+/// One link type's neighbours, a folding section of cards (TextPanel.tsx lines 78–88), each a
+/// link to the neighbour's address (`href_of`).
 #[component]
-fn NeighbourList(section: NeighbourSection, on_pick: Callback<usize>) -> impl IntoView {
+fn NeighbourList(
+    section: NeighbourSection,
+    on_pick: Callback<usize>,
+    href_of: Callback<String, String>,
+) -> impl IntoView {
     let t = strings();
     let name = section.type_name.clone();
     let title = Signal::derive(move || type_label(&name, t.locale()).to_owned());
@@ -249,7 +261,9 @@ fn NeighbourList(section: NeighbourSection, on_pick: Callback<usize>) -> impl In
         .into_iter()
         .map(|item| {
             let j = item.index;
-            view! { <TextCard item=item on_click=Callback::new(move |()| on_pick.run(j)) /> }
+            let uid = item.uid.clone();
+            let href = Signal::derive(move || href_of.run(uid.clone()));
+            view! { <TextCard item=item href=href on_click=Callback::new(move |()| on_pick.run(j)) /> }
         })
         .collect_view();
     view! {
@@ -418,6 +432,7 @@ mod tests {
                 <TextPanel
                     text=text
                     on_pick=Callback::new(|_| {})
+                    href_of=Callback::new(|uid: String| format!("/{uid}"))
                     on_close=Callback::new(|()| {})
                     on_jump=Callback::new(|_| {})
                 />
@@ -514,5 +529,21 @@ mod tests {
         // Credits.tsx:13 no translator line in SuttaCentral's English; no DPD outside a vectorial view
         assert!(!html.contains("Translated by"), "{html}");
         assert!(!html.contains("Digital Pāḷi Dictionary"), "{html}");
+    }
+
+    /// Each neighbour's card is a link: its `href` is the address `href_of` gives its uid,
+    /// and no card is a button.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn every_neighbour_is_a_link_to_its_address() {
+        use crate::map::ui::test_support::{card_hrefs, section_lists};
+        let f = Fixture::new();
+        let html = render_panel(Language::En, mn1(&f, Language::En, &Scene::new(&f.graph)));
+        let lists = section_lists(&html);
+        assert_eq!(lists.len(), 2, "{html}");
+        assert_eq!(card_hrefs(&html), ["/dn1", "/mn2", "/mn10"], "{html}");
+        for ul in lists {
+            assert!(!ul.contains("<button"), "{ul}");
+        }
     }
 }

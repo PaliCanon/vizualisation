@@ -25,6 +25,8 @@ mod moved;
 #[cfg(feature = "ssr")]
 pub mod origin;
 pub mod release;
+#[cfg(feature = "ssr")]
+mod robots;
 mod route;
 #[cfg(feature = "ssr")]
 pub mod router;

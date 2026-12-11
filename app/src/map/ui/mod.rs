@@ -272,6 +272,31 @@ pub(crate) mod test_support {
             .collect()
     }
 
+    /// The `<ul>` of each `<section>` of `html`: the panel's lists of neighbours' cards.
+    pub(crate) fn section_lists(html: &str) -> Vec<&str> {
+        html.split("<section")
+            .skip(1)
+            .filter_map(|section| {
+                let section = &section[..section.find("</section>")?];
+                let ul = section.find("<ul")?;
+                Some(&section[ul..ul + section[ul..].find("</ul>")?])
+            })
+            .collect()
+    }
+
+    /// Every `href` in [`section_lists`]: the neighbours' cards' addresses.
+    pub(crate) fn card_hrefs(html: &str) -> Vec<&str> {
+        section_lists(html)
+            .into_iter()
+            .flat_map(|ul| {
+                ul.match_indices("href=\"").map(move |(at, found)| {
+                    let start = at + found.len();
+                    &ul[start..start + ul[start..].find('"').expect(ul)]
+                })
+            })
+            .collect()
+    }
+
     /// The map's fixture with French titles and translators, and summaries.
     pub(crate) struct Fixture {
         /// `crate::map::fixture()`.

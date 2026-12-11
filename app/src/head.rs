@@ -2,9 +2,9 @@
 //! `index.html`): [`PageHead`] sets a route's title, description, canonical
 //! link and their Open Graph mirrors; [`SiteHead`] holds what every page shares
 //! (icons, the share image, the JSON-LD); [`site_map_head`] renders the Map
-//! fragment's head the site's way. [`sitemap`] lists the indexable
-//! paths. Every canonical is built from [`CANONICAL_BASE`]: there is only ever
-//! one production host.
+//! fragment's head the site's way. [`sitemap`] lists the home and the texts
+//! whose page says something (`TextIndex::listed`). Every canonical is built
+//! from [`CANONICAL_BASE`]: there is only ever one production host.
 
 #[cfg(feature = "ssr")]
 use std::fmt::Write as _;
@@ -89,15 +89,19 @@ const JSON_LD: &str = concat!(
     r#""isPartOf":{"@type":"WebSite","name":"PaliCanon","url":"https://palicanon.app/"}}"#,
 );
 
-/// `sitemap.xml`: the map's home, then every text of
-/// `texts` once, at its canonical address (`TextIndex::canonical`, the rule
-/// of `open_text` the first render's head follows: `/mn10`, `/sim/ds1.1`).
+/// `sitemap.xml`: the map's home, then every listed text of `texts`
+/// (`TextIndex::listed`: an English summary or a title of its own) once, at
+/// its canonical address (`TextIndex::canonical`, the rule of `open_text` the
+/// first render's head follows: `/mn10`, `/sim/ds1.1`).
 #[cfg(feature = "ssr")]
 #[must_use]
 pub(crate) fn sitemap(texts: &crate::data::TextIndex) -> String {
     use crate::map::address::address;
     let pages = std::iter::once("/".to_owned());
     let texts = texts.iter().filter_map(|(uid, _)| {
+        if !texts.listed(uid) {
+            return None;
+        }
         let view = texts.canonical(uid)?;
         Some(address(view, Some(uid), None))
     });
@@ -119,20 +123,13 @@ mod tests {
     use super::*;
 
     /// The public host is map.palicanon.app (user, 2026-10-16): the canonical
-    /// base, the JSON-LD's url and robots.txt's sitemap all name it.
+    /// base and the JSON-LD's url name it.
     #[test]
     fn the_canonical_host_is_map_palicanon_app() {
         assert_eq!(CANONICAL_BASE, "https://map.palicanon.app");
         assert!(
             JSON_LD.contains(&format!(r#""url":"{CANONICAL_BASE}/""#)),
             "{JSON_LD}"
-        );
-        let robots = include_str!("../public/robots.txt");
-        assert!(
-            robots
-                .lines()
-                .any(|line| line == format!("Sitemap: {CANONICAL_BASE}/sitemap.xml")),
-            "{robots}"
         );
     }
 
@@ -147,8 +144,8 @@ mod tests {
     /// A text's URL in the sitemap is its page's canonical: the address of the
     /// view the server's first render names canonical (the head's `<link
     /// rel="canonical">`), for texts of every kind (the parallels', the
-    /// vectorial space's only), asked from any view. One uid in 40 of the
-    /// index, plus `mn10` and `ds1.1`: a first render is a panel each.
+    /// vectorial space's only), asked from any view. One listed uid in 40 of
+    /// the index, plus `mn10` and `ds1.1`: a first render is a panel each.
     #[cfg(feature = "ssr")]
     #[test]
     fn a_texts_sitemap_url_is_its_pages_canonical() {
@@ -167,6 +164,7 @@ mod tests {
             .texts
             .iter()
             .map(|(uid, _)| uid)
+            .filter(|uid| served.texts.listed(uid))
             .step_by(40)
             .chain(["mn10", "ds1.1"])
             .collect();
@@ -194,11 +192,11 @@ mod tests {
         }
     }
 
-    /// The home once (the footer pages live on palicanon.app), then every text once at its canonical
-    /// address — its first view (`/mn10` for a text of the parallels,
+    /// The home once (the footer pages live on palicanon.app), then every listed text once at its
+    /// canonical address — its first view (`/mn10` for a text of the parallels,
     /// `/sim/ds1.1` for one of the vectorial space only) —, an address the
     /// route table reads back as that text. Mutations it catches: a text
-    /// left out, listed twice, or at another view than its first.
+    /// left out, listed twice, at another view than its first, or an unlisted text in it.
     #[cfg(feature = "ssr")]
     #[test]
     fn the_sitemap_lists_each_text_once_at_its_canonical() {
@@ -210,7 +208,7 @@ mod tests {
             "{xml}"
         );
         let mut expected = vec![format!("{CANONICAL_BASE}/")];
-        for (uid, entry) in texts.iter() {
+        for (uid, entry) in texts.iter().filter(|(_, e)| e.listed) {
             let view = entry.views[0].0;
             let path = Route::Map {
                 view,
@@ -231,7 +229,9 @@ mod tests {
             let loc = format!("<loc>{url}</loc>");
             assert_eq!(xml.matches(&loc).count(), 1, "{loc}");
         }
+        assert_eq!(expected.len(), 1 + 7308);
         assert_eq!(xml.matches("<loc>").count(), expected.len());
+        assert!(!xml.contains(&format!("<loc>{CANONICAL_BASE}/an1.17</loc>")));
         assert!(xml.contains(&format!("<loc>{CANONICAL_BASE}/mn10</loc>")));
         assert!(xml.contains(&format!("<loc>{CANONICAL_BASE}/sim/ds1.1</loc>")));
         assert!(!xml.contains(&format!("<loc>{CANONICAL_BASE}/sim/mn10</loc>")));

@@ -31,6 +31,7 @@ use crate::components::not_found::NotFoundBody;
 use crate::fragment::{HeadFn, MapHead, Provided};
 use crate::map::address::{address, trail_at, trail_state, under, view_address};
 use crate::map::cookies;
+use crate::map::description;
 use crate::map::draw::Scene;
 use crate::map::engine_view::{EngineInput, EngineView, Hover as Pointed, LinksAt, take_links};
 use crate::map::first::{FirstOpen, FirstRender, panel_without_links, text_title};
@@ -173,6 +174,13 @@ fn MapNotFound(head: HeadFn, base: String) -> impl IntoView {
     }
 }
 
+/// Whether the map renders its own unseen `h1` (the site's name and the view's): only for a
+/// known address with no text open. An open text's panel holds the page's `h1`; the 404 has
+/// its own.
+fn shows_view_h1(missing: bool, panel_shown: bool) -> bool {
+    !missing && !panel_shown
+}
+
 /// The trail kept in the current history entry, in the browser.
 fn history_state() -> Option<String> {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
@@ -241,6 +249,7 @@ fn MapView(
             trail.set(next);
         }
     });
+    let base_href = base.clone();
     let go = Callback::new(move |(path, next, replace): (String, Vec<String>, bool)| {
         navigate(
             &under(&base, &path),
@@ -461,13 +470,13 @@ fn MapView(
     };
     let head = Memo::new(move |_| {
         let locale = t.locale();
-        let description = td_string!(locale, head_home_description).to_owned();
         let open = uid.get().and_then(|uid| {
             panel.with(|panel| {
-                let item = &panel.as_ref()?.item;
+                let panel = panel.as_ref()?;
+                let item = &panel.item;
                 Some((
                     text_title(&item.reference),
-                    item.blurb.clone().unwrap_or_else(|| description.clone()),
+                    description::text(locale, &item.reference, &panel.place, item.blurb.as_deref()),
                     address(canonical(&uid), Some(&uid), None),
                 ))
             })
@@ -475,7 +484,7 @@ fn MapView(
         open.unwrap_or_else(|| {
             (
                 td_string!(locale, head_home_title).to_owned(),
-                description,
+                td_string!(locale, head_home_description).to_owned(),
                 address(view.get(), None, None),
             )
         })
@@ -745,10 +754,17 @@ fn MapView(
     };
     let panel_view = move || {
         panel.get().map(|text| {
+            let base_href = base_href.clone();
             view! {
                 <TextPanel
                     text=text
                     on_pick=Callback::new(move |j: usize| choose.run(Some(j)))
+                    href_of=Callback::new(move |uid: String| {
+                        under(
+                            &base_href,
+                            &address(view.get(), Some(&uid), th_query.get().as_deref()),
+                        )
+                    })
                     on_close=Callback::new(move |()| choose.run(None))
                     on_jump=jump
                 />
@@ -780,7 +796,22 @@ fn MapView(
             })
         }}
         <div class="contents" hidden=move || missing.get()>
-            <h1 class="sr-only">{move || view.get().label(t.locale())}</h1>
+            // The page's one `h1`: the open text's name in its panel (`SuttaRef`'s heading),
+            // else, unseen, the site's and the view's; none under the 404, which has its own.
+            {move || {
+                shows_view_h1(missing.get(), panel_shown.get())
+                    .then(|| {
+                        view! {
+                            <h1 class="sr-only">
+                                {format!(
+                                    "{} · {}",
+                                    td_string!(t.locale(), brand),
+                                    view.get().label(t.locale()),
+                                )}
+                            </h1>
+                        }
+                    })
+            }}
             <MapScreen
                 map=move || {
                     view! {
@@ -1227,6 +1258,18 @@ mod browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One `h1` per document: the map's own only for a known address with no text open.
+    #[test]
+    fn the_maps_own_h1_is_for_a_known_address_with_no_text_open() {
+        assert!(shows_view_h1(false, false));
+        assert!(!shows_view_h1(false, true), "a text open: the panel's h1");
+        assert!(
+            !shows_view_h1(true, false),
+            "an unknown address: the 404's h1"
+        );
+        assert!(!shows_view_h1(true, true));
+    }
 
     /// 006 review: Escape closed the text and, unstopped, also folded the shell's rail.
     /// Task 012: the map reads its address past where it is mounted, by its routes' own

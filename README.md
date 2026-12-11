@@ -10,8 +10,9 @@ parallels, and a vectorial space built on the Pāli text. A Cargo workspace, in 
   (006): each view at its path (`/` SuttaCentral, `/sim` the vectorial space), each text at
   `/<view>/<uid>` with its panel rendered by the server (a uid in no view is a 404), `?th=` the
   threshold, the browser's history the trail of texts visited; the legend and the texts' language
-  kept in the `viz_legend` and `viz_textlang` cookies; `/sitemap.xml` lists every text once, at its
-  first view. Also the Map fragment (012): the same map, client side only (`csr`), for the
+  kept in the `viz_legend` and `viz_textlang` cookies; `/sitemap.xml` lists the home and every
+  text whose page says something in English (an English summary, or a title of its own), once, at
+  its first view. Also the Map fragment (012): the same map, client side only (`csr`), for the
   PaliCanon app, which mounts `MapRoutes` under its own `/map` with a `MapProvider` giving its
   bundled data files and no head (`app/src/fragment.rs`: what a host gives and needs); its
   preferences in `localStorage`, everything released when the app hides it;

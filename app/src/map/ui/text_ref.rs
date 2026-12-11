@@ -2,7 +2,8 @@
 //! palisearch/web's `ResultList.tsx` titles and `Answer.tsx` citations): the acronym in gold
 //! monospace, the Pāli title in serif, the translated title muted. Also the breadcrumb's
 //! chip, "Read on SuttaCentral", the collection's dot, a row of the search results
-//! (`TextRow`, TextPanel.tsx) and a neighbour's card (`TextCard.tsx`).
+//! (`TextRow`, TextPanel.tsx) and a neighbour's card (`TextCard.tsx`), a link to the
+//! neighbour's address.
 
 use leptos::prelude::*;
 
@@ -26,11 +27,12 @@ pub enum RefVariant {
     /// One row of a list, truncated.
     #[default]
     Line,
-    /// The open text, at the top of the panel.
+    /// The open text, at the top of the panel: the page's `h1`.
     Heading,
 }
 
-/// A text's reference: acronym, Pāli title, translated title.
+/// A text's reference: acronym, Pāli title, translated title. As the panel's heading
+/// ([`RefVariant::Heading`]) it is the page's `h1`, the three on lines of their own.
 #[component]
 pub fn SuttaRef(
     /// What it shows.
@@ -43,21 +45,21 @@ pub fn SuttaRef(
     let pali = pali(&reference);
     match variant {
         RefVariant::Heading => view! {
-            <div class="min-w-0">
-                <p class="font-mono text-xs text-gold">{reference.acronym}</p>
+            <h1 class="min-w-0">
+                <span class="block font-mono text-xs text-gold">{reference.acronym}</span>
                 {pali
                     .map(|pali| {
                         view! {
-                            <p
-                                class="mt-0.5 font-serif text-xl font-semibold leading-snug text-heading"
+                            <span
+                                class="mt-0.5 block font-serif text-xl font-semibold leading-snug text-heading"
                                 lang="pi"
                             >
                                 {pali}
-                            </p>
+                            </span>
                         }
                     })}
-                {gloss.map(|gloss| view! { <p class="text-[13px] text-muted">{gloss}</p> })}
-            </div>
+                {gloss.map(|g| view! { <span class="block text-[13px] text-muted">{g}</span> })}
+            </h1>
         }
         .into_any(),
         RefVariant::Line => view! {
@@ -207,22 +209,44 @@ pub fn TextRow(
     }
 }
 
+/// Whether a click on a link is a plain one, the map's to handle: the primary button
+/// (`button` 0) and none of the `modifiers` (ctrl, meta, shift, alt) held. Any other leaves
+/// the link to the browser (a new tab, a new window, a download).
+pub(crate) fn plain_click(button: i16, modifiers: [bool; 4]) -> bool {
+    button == 0 && !modifiers.contains(&true)
+}
+
 /// A text in a list as palicanon.app's chat lists its sources (`TextCard.tsx`): dot,
-/// acronym, similarity, Pāli title, translated title, summary; a click opens it.
+/// acronym, similarity, Pāli title, translated title, summary. The card is a link to the
+/// text's address (`href`): a plain click ([`plain_click`]) runs `on_click` in place of
+/// following it; any other click, and a crawler, follow the link. The listener is on the link
+/// itself because tachys's `delegation` feature is off in every build of this app; with it on,
+/// the router's window listener could run first and open the address a second time.
 #[component]
 pub fn TextCard(
     /// The text.
     item: TextItem,
-    /// A click on the card.
+    /// The address a click opens.
+    #[prop(into)]
+    href: Signal<String>,
+    /// A plain click on the card.
     on_click: Callback<()>,
 ) -> impl IntoView {
     let gloss = gloss(&item.reference);
     let pali = pali(&item.reference);
     view! {
         <li class="py-1.5">
-            <button
-                type="button"
-                on:click=move |_| on_click.run(())
+            <a
+                href=move || href.get()
+                on:click=move |ev: leptos::ev::MouseEvent| {
+                    if plain_click(
+                        ev.button(),
+                        [ev.ctrl_key(), ev.meta_key(), ev.shift_key(), ev.alt_key()],
+                    ) {
+                        ev.prevent_default();
+                        on_click.run(());
+                    }
+                }
                 class="block w-full cursor-pointer rounded-lg px-2 py-3 text-left text-sm transition hover:bg-chip"
             >
                 <span class="flex items-center gap-1.5">
@@ -254,7 +278,7 @@ pub fn TextCard(
                             <span class="mt-1 block text-[13px] leading-5 text-muted">{blurb}</span>
                         }
                     })}
-            </button>
+            </a>
         </li>
     }
 }
@@ -295,6 +319,46 @@ mod tests {
         assert_eq!(html.matches("Uraga").count(), 1, "{html}");
         assert!(
             tag_around(&html, ">Uraga<").contains("font-serif text-xl"),
+            "{html}"
+        );
+    }
+
+    /// The open text's name is the page's one `h1`: three lines, each a block span carrying
+    /// the classes its `p` had, the Pāli one `lang="pi"`.
+    #[test]
+    fn the_heading_is_one_h1_of_three_block_spans() {
+        let f = Fixture::new();
+        let item = f.texts(Language::Fr).item(1);
+        let html = plain(&render(Language::Fr, || {
+            view! { <SuttaRef reference=item.reference variant=RefVariant::Heading /> }
+        }));
+        assert_eq!(html.matches("<h1").count(), 1, "{html}");
+        assert!(!html.contains("<p"), "{html}");
+        assert_eq!(html.matches("<span").count(), 3, "{html}");
+        let open = html.find("<h1").expect(&html);
+        let close = html.find("</h1>").expect(&html);
+        assert!(
+            open < html.find("<span").expect(&html) && html.rfind("</span>") < Some(close),
+            "the three lines are inside the h1: {html}"
+        );
+        for (text, today) in [
+            (">MN 1<", "font-mono text-xs text-gold"),
+            (
+                ">Mūlapariyāya<",
+                "mt-0.5 font-serif text-xl font-semibold leading-snug text-heading",
+            ),
+            (">La racine de toutes choses<", "text-[13px] text-muted"),
+        ] {
+            let tag = tag_around(&html, text);
+            assert!(tag.starts_with("<span"), "{tag}");
+            let got = classes(&tag);
+            assert!(got.contains(&"block"), "{tag}");
+            for class in today.split_whitespace() {
+                assert!(got.contains(&class), "{class}: {tag}");
+            }
+        }
+        assert!(
+            tag_around(&html, ">Mūlapariyāya<").contains(r#"lang="pi""#),
             "{html}"
         );
     }
@@ -366,11 +430,28 @@ mod tests {
         let mut item = f.texts(Language::En).item(2);
         item.score = Some(0.834);
         let html = plain(&render(Language::En, || {
-            view! { <TextCard item=item on_click=Callback::new(|()| {}) /> }
+            view! { <TextCard item=item href="/sim/mn10?th=0.5" on_click=Callback::new(|()| {}) /> }
         }));
         assert!(html.contains(">0.83<"), "{html}");
         assert!(html.contains(">The four kinds of mindfulness.<"), "{html}");
         assert!(html.contains(">Satipaṭṭhāna<"), "{html}");
-        assert!(tag_around(&html, "<button").contains(r#"type="button""#));
+        // A neighbour's card is a link to its address: `<li><a href="…">`, no button.
+        assert!(
+            html.starts_with(r#"<li class="py-1.5"><a href="/sim/mn10?th=0.5""#),
+            "{html}"
+        );
+        assert!(!html.contains("<button"), "{html}");
+    }
+
+    #[test]
+    fn a_plain_click_is_the_primary_button_without_a_modifier() {
+        assert!(plain_click(0, [false; 4]));
+        for k in 0..4 {
+            let mut modifiers = [false; 4];
+            modifiers[k] = true;
+            assert!(!plain_click(0, modifiers), "modifier {k}");
+        }
+        assert!(!plain_click(1, [false; 4]), "the middle button");
+        assert!(!plain_click(2, [false; 4]), "the secondary button");
     }
 }

@@ -1,0 +1,66 @@
+// The validated design of task 028: Studio diagram #91 (c0cgc91q8kxj), version 6, made current on
+// 2026-12-11 at the user's word ("aller"). Version 1 is the site as it was on origin/main 0a938dd.
+// Read by sage (role-design) and gemini; their points are in .task/028-seo.md, Design.
+digraph G {
+  rankdir=LR;
+  subgraph cluster_c1 {
+    label="app/src/router.rs, app/public/";
+    router [label="router: /robots.txt (now answered in code), /sitemap.xml, /data/{file}, /health, /healthz, the moved pages (301), the map's pages; anything else a file of app/public, or the 404"];
+    sitemap_route [label="router::sitemap: answers head::sitemap(texts) on each request"];
+    crawler_noindex [label="crawler_files_noindex: X-Robots-Tag: noindex on /sitemap.xml and /robots.txt"];
+    robots [label="robots (new module, ssr only): ALLOWED_BOTS (10), DISALLOWED_BOTS (11), robots_txt(): www's rule in three groups, then the Sitemap line. Audio's file, with its six tests", code="Answered by the router at /robots.txt; the static file app/public/robots.txt is deleted. Googlebot under Allow, GPTBot under Disallow, Applebot and Applebot-Extended each on its side. X-Robots-Tag: noindex stays on the answer."];
+  }
+  subgraph cluster_c2 {
+    label="app/src/head.rs";
+    sitemap [label="head::sitemap: the home, then every listed text at its canonical address: 1 + 7,308 urls (8,268 before), no lastmod. The 960 texts whose page says nothing in the reader's language are left out", code="Left out: no English summary and no translated title (a title equal to the Pāli title does not count). Abhidhamma 706, Dhammapada 195, Anguttara 35, Samyutta 17, others 7. They stay served (200), linked from their neighbours, with no robots meta. Pinned by a count on the committed data, and by an1.17 absent, mn10 and ds1.1 present."];
+    site_map_head [label="head::site_map_head: renders the map's MapHead the site's way: PageHead, or the 404's title and noindex"];
+    page_head [label="head::PageHead: title, description, canonical link, og:title, og:description, og:url"];
+    site_head [label="head::SiteHead, on every page: icons, og:type, og:site_name 'Suttas Map', og:image, twitter:card, one WebApplication JSON-LD"];
+  }
+  subgraph cluster_c3 {
+    label="app/src/data.rs, public/";
+    text_index [label="data::TextIndex: as today, plus listed(uid): the text has an English summary, or a translated title that is not its Pāli title. Computed once at boot, from the data the panel reads"];
+    data_files [label="public/: graph.json (3,305 texts), graph-sim.json (7,286), translations.json (titles en, fr, vi), blurbs-en.json, blurbs-fr.json. 8,268 texts in all"];
+  }
+  subgraph cluster_c4 {
+    label="app/src/map/live.rs, app/src/map/first.rs (the site and the fragment the PaliCanon app mounts)";
+    head_memo [label="the head memo. A text open: text_title, description::text(locale, reference, place, summary), its canonical path. None: the home's title and description", code="It already reads the open panel (PanelText): item.reference and item.blurb. It reads place from the same value (PanelText.place, the string the panel shows). The language is t.locale() from catalogue::strings, the same context in the site and in the fragment."];
+    text_title [label="first::text_title: unchanged in this task (the plan's step 5 gives the map titles of its own). 'MN 10 Satipaṭṭhānasutta: Mindfulness Meditation — Suttas Map'; 'AN 1.17 — Suttas Map'"];
+    h1_view [label="h1, visually hidden, only when no text is open: 'Suttas Map · SuttaCentral', 'Suttas Map · Vectorial space' (the view's name in the render's language). Not rendered while the panel shows a text", code="One h1 per document in every state: the hidden one without a text, the panel's with one, the 404's own. Pinned by counting h1 elements in the server renders of /, /sim, /mn10 and /sim/mn10 by the site (app.rs) and of the same four under /map by the fragment's routes (fragment/tests.rs). In the browser, before a text's data has arrived, no panel exists yet: the hidden h1 shows until it does, never both."];
+    choose [label="choose(i): the next trail, then go(address(view, uid, th)): the router's navigate, the trail in the history state, no scroll"];
+    description [label="map::description::text (new, pure): a text page's description. A summary of 60 characters or more: the summary. A shorter one: the summary, then the sentence. None: the sentence alone", code="The sentence, one string per language with two placeholders. en: {name}, {place}: its parallels and the texts that resemble it in Pāli, on a 3D map of the Pāli Canon. fr: {name}, {place} : ses parallèles et les textes qui lui ressemblent en pāli, sur une carte 3D du Canon pāli. vi: {name}, {place}: các bài kinh tương đương và những bài kinh giống nó trong tiếng Pāli, trên bản đồ 3D của Kinh tạng Pāli. name = the acronym, the Pāli title, then the translated title in parentheses when it differs. place = the panel's (collection, group). 60 is audio's threshold (MIN_BLURB), counted in characters; a short summary gets a full stop when it ends with none. Never the home's description on a text's page. Counts: 3,805 texts keep their summary, 863 get summary plus sentence, 3,600 the sentence alone."];
+  }
+  subgraph cluster_c5 {
+    label="app/src/map/ui/ (panel.rs, text_ref.rs)";
+    text_panel [label="panel::TextPanel, rendered by the server for an open text: the bar (close, the trail's chips), the heading, the neighbours by link type, the credits"];
+    panel_heading [label="panel::PanelHeading: SuttaRef (heading), the summary when there is one, the place, 'Read on SuttaCentral' (a link)"];
+    sutta_ref [label="text_ref::SuttaRef, heading variant: one h1 holding three block spans: acronym, Pāli title (lang pi), translated title. The same classes, the same look. The page's h1 when a text is open"];
+    text_card [label="text_ref::TextCard, one per neighbour: li > a href, the address a click opens: under(base, address(view, uid, th)). Same classes. A plain click runs on_pick as today, from a handler on the link itself", code="Plain click = primary button, no modifier key: prevent_default, then on_pick(j). Any other click is the browser's. The handler sits on the link itself (not delegated): the router's listener for links and the view's delegated clicks both sit on the window, and the router returns when the event is already prevented (leptos_router 0.8.17, location/mod.rs:311). Server tests: the href on /mn10, on /sim/mn10 (it starts with /sim/), under /map in the fragment, with a threshold; no button left in a card. Browser tests (app/tests/csr.rs, and the check at Verify): a plain click loads no document and extends the trail; Back returns; a modified click is not prevented. Known cost: up to 2,323 /sim/uid addresses whose canonical is /uid can be crawled and folded. Refused: the href at the canonical view (in the similarity view the browser knows it only once the other view has loaded; a new tab would leave the reader's view)."];
+    ref_chip [label="text_ref::RefChip, the trail: unchanged, the other texts stay buttons. Refused as links: on a first render the trail holds only the open text, nothing for a crawler"];
+  }
+  subgraph cluster_c6 {
+    label="app/src/fragment.rs";
+    map_head [label="fragment::MapHead: Page { title, description, path } or NotFound; the host renders it (the site: site_map_head)"];
+    fragment_routes [label="fragment::MapProvider and MapRoutes: what the PaliCanon app mounts (csr) under its base. The same live view and panel as the site, so the same h1 and link rules. Language: catalogue::strings", code="No second implementation: the site mounts the same routes at the root. The fragment's routes are rendered by the ssr tests of app/src/fragment/tests.rs under /map (they pin the h1 today); the csr build runs in a headless Chrome in CI (app/tests/csr.rs). The h1 count and the card's href are pinned in the first, the click in the second."];
+  }
+  fragment_routes -> head_memo [label="mounts the live view"];
+  fragment_routes -> map_head [label="the host renders the head"];
+  head_memo -> description [label="a text open"];
+  head_memo -> map_head;
+  head_memo -> text_panel [label="reads the open text's reference and summary"];
+  head_memo -> text_title;
+  map_head -> site_map_head;
+  panel_heading -> sutta_ref;
+  robots -> crawler_noindex [label="noindex header, as today"];
+  router -> crawler_noindex;
+  router -> robots [label="GET /robots.txt"];
+  router -> sitemap_route;
+  site_map_head -> page_head;
+  sitemap -> text_index;
+  sitemap_route -> sitemap;
+  text_card -> choose [label="on_pick"];
+  text_index -> data_files;
+  text_panel -> panel_heading;
+  text_panel -> ref_chip;
+  text_panel -> text_card;
+}

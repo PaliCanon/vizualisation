@@ -145,6 +145,7 @@ a field of `content_<lang>.rs`'s `PAGES`.
 ### `head`
 
 - `head.home_title` → `head_home_title`
+- `head_text_description` (no React origin, task 028)
 - `head.home_description` → `head_home_description`
 - `head.notfound_title` → `head_notfound_title`
 

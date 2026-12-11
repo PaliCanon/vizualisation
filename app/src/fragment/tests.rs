@@ -15,7 +15,7 @@ use palicanon_ui_lib::Language;
 use super::{MapData, MapFile, MapHead, MapProvider, MapRoutes};
 use crate::map::first::{FirstRequest, first_render};
 use crate::map::texts_lang::TextsLang;
-use crate::map::ui::test_support::{plain, tag_around};
+use crate::map::ui::test_support::{card_hrefs, plain, tag_around};
 use crate::route::map_address;
 
 /// A data source the server never asks: it would answer nothing.
@@ -139,8 +139,9 @@ fn internal_hrefs(html: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Under `/map`, the map's four addresses render the map screen in their view (its `<h1>`),
-/// a text's address its panel, and no host 404; the host's own route is the host's.
+/// Under `/map`, the map's four addresses render the map screen in their view, one `<h1>`
+/// each: the hidden one naming the site and the view without a text, the panel's heading
+/// with one (its panel open); no host 404; the host's own route is the host's.
 #[test]
 fn the_maps_addresses_render_under_map() {
     for (path, view, text) in [
@@ -150,15 +151,21 @@ fn the_maps_addresses_render_under_map() {
         ("/map/sim/mn10", "Vectorial space", Some("mn10")),
     ] {
         let (html, _) = render(Mount::App, path);
-        assert!(
-            html.contains(&format!(r#"<h1 class="sr-only">{view}</h1>"#)),
-            "{path}: {html}"
-        );
+        assert_eq!(html.matches("<h1").count(), 1, "{path}: {html}");
         assert!(!html.contains("host 404"), "{path}: {html}");
         assert!(!html.contains(">Anattā</h1>"), "{path}: {html}");
-        if let Some(uid) = text {
-            let read = format!(r#"href="https://suttacentral.net/{uid}""#);
-            assert!(html.contains(&read), "{path}: the panel is open: {html}");
+        match text {
+            None => assert!(
+                html.contains(&format!(r#"<h1 class="sr-only">Suttas Map · {view}</h1>"#)),
+                "{path}: {html}"
+            ),
+            Some(uid) => {
+                let h1 = &html[html.find("<h1").expect(&html)..html.find("</h1>").expect(&html)];
+                assert!(!tag_around(h1, "<h1").contains("sr-only"), "{path}: {h1}");
+                assert!(h1.contains(">MN 10<"), "{path}: the panel's heading: {h1}");
+                let read = format!(r#"href="https://suttacentral.net/{uid}""#);
+                assert!(html.contains(&read), "{path}: the panel is open: {html}");
+            }
         }
     }
     let (html, heads) = render(Mount::App, "/other");
@@ -198,7 +205,7 @@ fn every_link_is_under_the_maps_base() {
     }
     for path in ["/", "/sim", "/mn10", "/sim/mn10"] {
         let (html, _) = render(Mount::Root, path);
-        assert!(html.contains(r#"<h1 class="sr-only">"#), "{path}: {html}");
+        assert_eq!(html.matches("<h1").count(), 1, "{path}: {html}");
         for href in internal_hrefs(&html) {
             assert!(!href.starts_with("/map"), "{path}: {href}");
         }
@@ -287,5 +294,18 @@ fn a_trailing_slash_is_the_maps_404_as_on_the_site() {
         );
         assert!(html.contains(">Anattā</h1>"), "{path}: {html}");
         assert_eq!(heads, [MapHead::NotFound], "{path}");
+    }
+}
+
+/// Under `/map`, a neighbour's card links to its address under `/map`, in the reader's view.
+#[test]
+fn a_neighbours_link_is_under_map() {
+    let (html, _) = render(Mount::App, "/map/mn10");
+    assert!(card_hrefs(&html).contains(&"/map/dn22"), "{html}");
+    let (html, _) = render(Mount::App, "/map/sim/mn10");
+    let hrefs = card_hrefs(&html);
+    assert!(!hrefs.is_empty(), "{html}");
+    for href in hrefs {
+        assert!(href.starts_with("/map/sim/"), "{href}");
     }
 }

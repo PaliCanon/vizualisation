@@ -15,6 +15,8 @@
 //!
 //! - `address`: the address ↔ the state (view, text, threshold, the trail in the history).
 //! - `cookies`: `viz_legend` and `viz_textlang`, read by the server, written by the browser.
+//! - `description`: a text's page description in the head: its summary, else (or after a
+//!   short one) a sentence naming the text and its place.
 //! - `first`: what the server decides for an address (its panel, its 404) and hands to the
 //!   browser in the page.
 //! - `fetch`: the data files, read by the browser through the host's `MapData` and parsed.
@@ -24,6 +26,7 @@
 
 pub(crate) mod address;
 pub(crate) mod cookies;
+pub(crate) mod description;
 pub mod draw;
 pub mod engine_view;
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]

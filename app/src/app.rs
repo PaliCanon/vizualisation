@@ -328,12 +328,22 @@ mod tests {
         ),
     ];
 
-    /// Every route of the table renders, inside the shell, its title in
-    /// each language (the view's name), before the footer, and is no 404; a
-    /// map route with a text opens its panel.
+    /// MN 10's title as the panel shows it in en, fr, vi.
+    #[cfg(feature = "ssr")]
+    const MN10: [&str; 3] = [
+        "Mindfulness Meditation",
+        "Le récit de l’attention vigilante",
+        "Kinh Niệm xứ",
+    ];
+
+    /// Every route of the table renders, inside the shell and before the footer, exactly one
+    /// `<h1>` in each language, and is no 404: without a text the hidden one, reading the
+    /// site's name and the view's; with one the panel's heading, the text's acronym, Pāli
+    /// title and title in that language, the panel open.
     #[cfg(feature = "ssr")]
     #[test]
     fn every_route_renders() {
+        use crate::map::ui::test_support::{plain, tag_around};
         let mut routes: Vec<(String, [&str; 3], Option<&str>)> = Vec::new();
         for (prefix, titles) in VIEW_TITLES {
             let bare = if prefix.is_empty() { "/" } else { prefix };
@@ -342,29 +352,61 @@ mod tests {
         }
         assert_eq!(routes.len(), 4, "2 views with and without a uid");
         for (path, titles, uid) in routes {
-            for (language, title) in Language::ALL.into_iter().zip(titles) {
-                let html = render_layout(language, &path);
-                let h1 = html.find(&format!(">{title}</h1>")).expect(&html);
+            for ((language, view), title) in Language::ALL.into_iter().zip(titles).zip(MN10) {
+                let html = plain(&render_layout(language, &path));
+                assert_eq!(
+                    html.matches("<h1").count(),
+                    1,
+                    "{path} {language:?}: {html}"
+                );
+                let start = html.find("<h1").expect(&html);
+                let end = start + html[start..].find("</h1>").expect(&html);
+                let h1 = &html[start..end];
                 let footer = html.find("<footer").expect(&html);
-                assert!(h1 < footer, "{path} {language:?}: {html}");
+                assert!(end < footer, "{path} {language:?}: {html}");
                 assert!(!html.contains("Anattā"), "{path} {language:?}: {html}");
-                if let Some(uid) = uid {
-                    let read = format!(r#"href="https://suttacentral.net/{uid}""#);
-                    assert!(html.contains(&read), "{path}: the panel is open: {html}");
+                let tag = tag_around(h1, "<h1");
+                match uid {
+                    None => {
+                        assert_eq!(tag, r#"<h1 class="sr-only">"#, "{path} {language:?}");
+                        assert_eq!(
+                            &h1[tag.len()..],
+                            format!("Suttas Map · {view}"),
+                            "{path} {language:?}"
+                        );
+                    }
+                    Some(uid) => {
+                        assert!(!tag.contains("sr-only"), "{path} {language:?}: {h1}");
+                        assert!(h1.contains(">MN 10<"), "{path} {language:?}: {h1}");
+                        let pali = tag_around(h1, ">Satipaṭṭhānasutta<");
+                        assert!(pali.contains(r#"lang="pi""#), "{path} {language:?}: {h1}");
+                        assert!(
+                            h1.contains(&format!(">{title}<")),
+                            "{path} {language:?}: {h1}"
+                        );
+                        let read = format!(r#"href="https://suttacentral.net/{uid}""#);
+                        assert!(html.contains(&read), "{path}: the panel is open: {html}");
+                    }
                 }
             }
         }
     }
 
     /// A path the table refuses renders the 404 page, in each language,
-    /// whether the router matched a pattern (`/MN10` is `/:uid`) or not.
+    /// whether the router matched a pattern (`/MN10` is `/:uid`) or not, and a
+    /// uid no view has (`/zz999`, `/sim/zz999`): the 404's `<h1>`, the only one.
     #[cfg(feature = "ssr")]
     #[test]
     fn an_unknown_path_renders_the_404() {
-        for path in ["/nope/x/y", "/sim/a/b", "/MN10"] {
+        for path in ["/nope/x/y", "/sim/a/b", "/MN10", "/zz999", "/sim/zz999"] {
             for language in Language::ALL {
                 let html = render_layout(language, path);
                 assert!(html.contains(">Anattā</h1>"), "{path}: {html}");
+                assert_eq!(
+                    html.matches("<h1").count(),
+                    1,
+                    "{path} {language:?}: {html}"
+                );
                 assert!(html.contains(">404</p>"), "{path}: {html}");
                 assert!(html.contains("<footer"), "{path}: {html}");
             }
@@ -737,6 +779,94 @@ mod tests {
         );
         assert!(body.contains("Texts visited"), "the trail: {body}");
         assert!(!html.contains("noindex"), "{head}");
+    }
+
+    /// A text without a summary (AN 1.17) is described by the sentence naming
+    /// it and its place, in the `description` and `og:description` metas;
+    /// no meta is the home's description (the site's JSON-LD still has it).
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_text_without_a_summary_is_described_by_its_sentence() {
+        let html = render_document("/an1.17");
+        let head = &html[..html.find("</head>").expect(&html)];
+        let sentence = "AN 1.17, Aṅguttara Nikāya: its parallels and the texts that resemble \
+                        it in Pāli, on a 3D map of the Pāli Canon.";
+        assert!(
+            head.contains(&format!(
+                r#"<meta name="description" content="{sentence}">"#
+            )),
+            "{head}"
+        );
+        assert!(
+            head.contains(&format!(
+                r#"<meta property="og:description" content="{sentence}">"#
+            )),
+            "{head}"
+        );
+        assert!(
+            !head.contains(r#"content="A 3D map of the Pāli Canon: SuttaCentral"#),
+            "no meta is the home's description: {head}"
+        );
+    }
+
+    /// A summary under 60 characters (AN 10.100's) is followed by the
+    /// sentence naming the text and its place.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_short_summary_is_followed_by_the_sentence() {
+        let html = render_document("/sim/an10.100");
+        let head = &html[..html.find("</head>").expect(&html)];
+        let description = "Ten things must be given up before attaining perfection. AN 10.100 \
+                           Abhabbasutta (Cannot), Aṅguttara Nikāya: its parallels and the texts \
+                           that resemble it in Pāli, on a 3D map of the Pāli Canon.";
+        assert!(
+            head.contains(&format!(
+                r#"<meta name="description" content="{description}">"#
+            )),
+            "{head}"
+        );
+        assert!(
+            head.contains(&format!(
+                r#"<meta property="og:description" content="{description}">"#
+            )),
+            "{head}"
+        );
+        assert!(
+            !head.contains(r#"content="A 3D map of the Pāli Canon: SuttaCentral"#),
+            "no meta is the home's description: {head}"
+        );
+    }
+
+    /// A neighbour's card links to the address a click opens: in the
+    /// reader's view, never the canonical one.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_neighbours_link_is_the_address_a_click_opens() {
+        use crate::map::ui::test_support::card_hrefs;
+        let html = render_document("/mn10");
+        assert!(card_hrefs(&html).contains(&"/dn22"), "{html}");
+        let html = render_document("/sim/mn10");
+        let hrefs = card_hrefs(&html);
+        assert!(!hrefs.is_empty(), "{html}");
+        for href in hrefs {
+            assert!(href.starts_with("/sim/"), "{href}");
+        }
+    }
+
+    /// A neighbour's card keeps the reader's threshold.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_neighbours_link_keeps_the_threshold() {
+        use crate::map::ui::test_support::card_hrefs;
+        let html = render_document("/sim/mn10?th=0.5");
+        let hrefs = card_hrefs(&html);
+        assert!(!hrefs.is_empty(), "{html}");
+        for href in hrefs {
+            assert!(
+                href.starts_with("/sim/") && href.ends_with("?th=0.5"),
+                "{href}"
+            );
+        }
     }
 
     /// A uid the view lacks but another view has (`ds1.1`: the vectorial

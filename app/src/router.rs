@@ -62,8 +62,16 @@ async fn sitemap(
     )
 }
 
+/// `robots.txt`, as `crate::robots::robots_txt` writes it: www's rule, then the sitemap.
+async fn robots_file() -> ([(axum::http::HeaderName, &'static str); 1], String) {
+    (
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        crate::robots::robots_txt(),
+    )
+}
+
 /// The files for crawlers, not for results: `sitemap.xml` (served by [`sitemap`]) and
-/// `robots.txt` (a site file).
+/// `robots.txt` (answered by [`robots_file`]).
 const CRAWLER_FILES: [&str; 2] = ["/sitemap.xml", "/robots.txt"];
 
 /// `X-Robots-Tag: noindex` on the answers to [`CRAWLER_FILES`]: a crawler reads them, a
@@ -139,6 +147,7 @@ pub fn router(options: LeptosOptions, config: Config, data: Arc<Data>) -> axum::
     // The pages that moved to palicanon.app answer their 301 before any page is rendered
     // (`crate::moved`).
     let site = axum::Router::new()
+        .route("/robots.txt", get(robots_file))
         .route("/sitemap.xml", get(sitemap).with_state(served.clone()))
         .route("/data/{file}", get(data_file).with_state(served))
         .merge(crate::moved::routes())
@@ -547,7 +556,7 @@ mod tests {
         }
     }
 
-    /// The sitemap lists the texts too: one `<loc>` per text, at its
+    /// The sitemap lists the texts too: one `<loc>` per listed text, at its
     /// canonical address, after the home and the pages.
     #[tokio::test]
     async fn the_sitemap_names_the_texts() {
@@ -563,8 +572,16 @@ mod tests {
         );
         assert_eq!(
             body.matches("<loc>").count(),
-            1 + 8268,
-            "the home and the texts"
+            1 + 7308,
+            "the home and the listed texts"
+        );
+        assert!(
+            !body.contains("<loc>https://map.palicanon.app/an1.17</loc>"),
+            "{body}"
+        );
+        assert!(
+            body.contains("<loc>https://map.palicanon.app/sim/ds1.1</loc>"),
+            "{body}"
         );
         for page in ["acknowledgements", "terms", "privacy", "legal", "support"] {
             assert!(
@@ -572,6 +589,16 @@ mod tests {
                 "{page} lives on palicanon.app: {body}"
             );
         }
+    }
+
+    /// A text left out of the sitemap is still a page: 200, indexable (no `noindex`, no robots meta).
+    #[tokio::test]
+    async fn a_text_left_out_of_the_sitemap_is_still_served() {
+        let (status, headers, body) = call(prod(), "GET", "/an1.17", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers.get("x-robots-tag").is_none(), "{headers:?}");
+        assert!(!body.contains("noindex"), "{body}");
+        assert!(!body.contains(r#"<meta name="robots""#), "{body}");
     }
 
     /// A language's code, its prefix on palicanon.app, and the requests' headers that pick it.
@@ -691,15 +718,10 @@ mod tests {
         }
     }
 
-    /// A site root holding `robots.txt`, as `cargo leptos build` copies `app/public/`.
-    fn site_with_robots() -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("viz-robots-{}", std::process::id()));
+    /// An empty site root: `robots.txt` and `sitemap.xml` are answered in code.
+    fn empty_site() -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("viz-empty-site-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(
-            root.join("robots.txt"),
-            include_str!("../public/robots.txt"),
-        )
-        .unwrap();
         root
     }
 
@@ -707,7 +729,7 @@ mod tests {
     /// `X-Robots-Tag: noindex`; a page and an image do not.
     #[tokio::test]
     async fn the_sitemap_and_robots_txt_are_noindex() {
-        let root = site_with_robots();
+        let root = empty_site();
         let app = || {
             router(
                 LeptosOptions::builder()
@@ -733,5 +755,26 @@ mod tests {
             assert_eq!(status, StatusCode::OK, "{path}");
             assert!(headers.get("x-robots-tag").is_none(), "{path}");
         }
+    }
+
+    /// `/robots.txt` is answered in code: www's rule, as text.
+    #[tokio::test]
+    async fn robots_txt_is_answered_in_code() {
+        let root = empty_site();
+        let app = router(
+            LeptosOptions::builder()
+                .output_name("vizualisation")
+                .site_root(root.to_string_lossy().into_owned())
+                .build(),
+            Config {
+                gate: Gate::Off,
+                origin: Origin::Open,
+            },
+            data(),
+        );
+        let (status, headers, body) = call(app, "GET", "/robots.txt", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+        assert_eq!(body, crate::robots::robots_txt());
     }
 }

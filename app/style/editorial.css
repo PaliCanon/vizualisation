@@ -5,6 +5,8 @@
 [data-map-panel] { background: var(--ps-card); }
 [data-map-panel] :is(h1,h2) { font-size: 30px; line-height: 1.12; }
 [data-map-panel] p { line-height: 1.65; }
+[data-map-panel] h1 > span { line-height: 1.65; letter-spacing: normal; text-wrap: wrap; }
+[data-map-panel] h1 > span:not(.font-mono, .font-serif) { font-family: var(--font-sans); }
 [data-map-heading] { padding: 24px 22px 18px; }
 [data-map-heading] [lang="pi"] { font: 400 34px/1.12 var(--font-serif); overflow-wrap: anywhere; margin-block: 16px 8px; }
 [data-map-heading] > p { font-size: 15px; }
