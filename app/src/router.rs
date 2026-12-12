@@ -556,6 +556,51 @@ mod tests {
         }
     }
 
+    /// The 404 is search's page in each language (task 030): the status 404, the lotus and
+    /// the brand "PaliCanon" (the site's word on every site, not the catalogue's "Suttas
+    /// Map"), the eyebrow, the title "Anattā", the body and the link home, word for word.
+    #[tokio::test]
+    async fn the_404_reads_as_searchs_in_each_language() {
+        for (cookie, body_text, home) in [
+            (
+                "pc_lang=en",
+                "You looked for a page here and found no self in it. Like every conditioned thing, this address arose, and has already passed.",
+                "Return to the map",
+            ),
+            (
+                "pc_lang=fr",
+                "Vous cherchiez une page ici et n’y avez trouvé aucun soi. Comme toute chose conditionnée, cette adresse est apparue, et a déjà disparu.",
+                "Revenir à la carte",
+            ),
+            (
+                "pc_lang=vi",
+                "Bạn tìm một trang ở đây và không thấy có tự ngã nào trong đó. Như mọi pháp hữu vi, địa chỉ này đã sinh khởi, và đã diệt đi rồi.",
+                "Trở về bản đồ",
+            ),
+        ] {
+            let (status, _, html) =
+                call(prod(), "GET", "/no-such-page/x/y", &[("Cookie", cookie)]).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{cookie}");
+            let start = html
+                .find(r#"class="mx-auto flex min-h-dvh max-w-[64rem]"#)
+                .unwrap_or_else(|| panic!("{cookie}: no 404 column: {html}"));
+            let column = &html[start..];
+            let column = &column[..column.find("</div>").unwrap()];
+            assert!(column.contains("PaliCanon</a>"), "{cookie}: {column}");
+            assert!(!column.contains("Suttas Map"), "{cookie}: {column}");
+            assert!(column.contains(">404</p>"), "{cookie}: {column}");
+            assert!(column.contains(">Anattā</h1>"), "{cookie}: {column}");
+            assert!(
+                column.contains(&format!(">{body_text}</p>")),
+                "{cookie}: {column}"
+            );
+            assert!(
+                column.contains(&format!(">{home}</a>")),
+                "{cookie}: {column}"
+            );
+        }
+    }
+
     /// The sitemap lists the texts too: one `<loc>` per listed text, at its
     /// canonical address, after the home and the pages.
     #[tokio::test]
