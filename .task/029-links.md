@@ -1,6 +1,6 @@
 # 029 Links: a text's page names its view, and links to its recording
 
-status: built, verified, reviewed on 2026-12-12 (branch tip `6cf34ac`); the squash on local `main` is next
+status: merged on main, 2026-12-12 (one squash, e92e563); not pushed, not in prod
 rank: 8 (difficulty 5: four slices, the head memo shared by the site and the fragment, a list of another site's texts committed here, a browser test nobody here can run without fetching a chromedriver; impact 8 by the floor of `docs/prompts/rank.md`: the title of every one of 8,268 production pages changes, the one line a search result shows)
 level: standard
 request: the user, 2026-12-11: "Jaimerai faire une passe SEO sur mes sites […] tu me fais un plan?"; the plan's step 5 (links between the sites text by text, titles of the map's own); on 2026-12-12 the user took: the titles `Parallels of DN 7 Jāliyasutta: With Jāliya · Suttas Map` (`/<uid>`) and `Texts similar to DN 7 Jāliyasutta: With Jāliya · Suttas Map` (`/sim/<uid>`); a link from a text's panel to its recording on audio.palicanon.app; the browser test of a neighbour card's click that 028 left out. Refused: links from the search site's results
@@ -413,10 +413,43 @@ One voice, sage on role-review (Studio `review`, seq 24 to 26), plus the orchest
   leaves a uid as it is.
 - Hydration, the link's accessibility, the strings: hold.
 
+## Retro
+
+Digest by the orchestrator and one answer, sage on role-retro (Studio `retro`, seq 29 and 30).
+
+Lessons (noted in Sippa, pending a person):
+
+- A wait in a browser test names something only the new state shows. S4's brief waited on DN 22's
+  title, which MN 10's panel already shows on a card: the wait passed at once and the first run
+  was red on correct code.
+- A wrapper around a check exits with the check's code. The S4 lane's own wrapper exited 0
+  whatever cargo returned; the lane read the notification as green and applied a mutation before
+  reading the exit line (reverted at once, no run under it).
+- On work the user sees as small, give them a local address after the first slices that show
+  something, and keep the remaining checks for after their look. The user: "on avance c'est un
+  peu long pour juste le seo". What was cut then (S3's mutations not replayed, one review voice,
+  the browser test after the user's look) broke nothing found so far.
+
+Kept from the answer as proposals for the user, none done:
+
+- The browser test keeps the head it is given and asserts its title after the card's click (the
+  review's open point; today seen by hand only).
+- Ask the review once every slice is in: it was asked while S4 was being built, and two of its
+  six findings were "the browser test is missing".
+
+Refused from the answer: a shared `wait_for_title_change` helper as a task of its own (one
+assertion in the existing test covers it); a "CI-hardening" task for the lane's wrapper (it was a
+scratch script of one lane, the orchestrator's check script prints each check's exit line).
+
+Still open for the user: the push of local `main` (three commits ahead of `origin/main` before
+this file's commit), the production tag, the lockfile task for `cargo deny`.
+
 ## Log
 
 | Step | Result | Output |
 | --- | --- | --- |
+| Retro | 2026-12-12. Three lessons to Sippa, two proposals kept, two refused | `## Retro`; Studio `retro` seq 29, 30 |
+| Merged | 2026-12-12. Squash on local `main`: `e92e563` (tree equal to the branch tip `c13a476`). Not pushed, not in prod | `git log main` |
 | Review | 2026-12-12. sage (role-review) on the diff of S1 to S3; five points ruled, no code change, one accepted limit, one follow-up | `## Review`; Studio `review` seq 24 to 27 |
 | Verify | 2026-12-12. The whole matrix on `6cf34ac` (`deny` red as on main); the release build read at six addresses and in a headless Chrome at two widths; the user's look at 127.0.0.1:3329, then "aller" | `## Verify` |
 | Build | 2026-12-12. Four slices, four commits (`77ee7f4`, `23a5935`, `9cac8f7`, `6cf34ac`) | `## As built` |
