@@ -1,6 +1,6 @@
 # 029 Links: a text's page names its view, and links to its recording
 
-status: merged on main, 2026-12-12 (one squash, e92e563); not pushed, not in prod
+status: merged on main, 2026-12-12 (one squash, e92e563); pushed, in prod since v0.2.12 (2026-12-12)
 rank: 8 (difficulty 5: four slices, the head memo shared by the site and the fragment, a list of another site's texts committed here, a browser test nobody here can run without fetching a chromedriver; impact 8 by the floor of `docs/prompts/rank.md`: the title of every one of 8,268 production pages changes, the one line a search result shows)
 level: standard
 request: the user, 2026-12-11: "Jaimerai faire une passe SEO sur mes sites […] tu me fais un plan?"; the plan's step 5 (links between the sites text by text, titles of the map's own); on 2026-12-12 the user took: the titles `Parallels of DN 7 Jāliyasutta: With Jāliya · Suttas Map` (`/<uid>`) and `Texts similar to DN 7 Jāliyasutta: With Jāliya · Suttas Map` (`/sim/<uid>`); a link from a text's panel to its recording on audio.palicanon.app; the browser test of a neighbour card's click that 028 left out. Refused: links from the search site's results
