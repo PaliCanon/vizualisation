@@ -6,8 +6,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use leptos_i18n::td_string;
 use serde::{Deserialize, Serialize};
 
+use crate::catalogue::Locale;
 use crate::manifest::Manifest;
 use crate::map::draw::{Links, Scene};
 #[cfg(feature = "ssr")]
@@ -97,19 +99,35 @@ pub(crate) fn panel_without_links(
     panel_text(texts, &scene, index, i, trail)
 }
 
-/// The document title of an open text (`head.ts`'s title, the panel's reference): `MN 10
-/// Satipaṭṭhāna: Mindfulness Meditation — Suttas Map`.
-pub(crate) fn text_title(reference: &TextRef) -> String {
+/// The document title of an open text in `locale`, named by `view` (the view whose
+/// neighbours its panel shows): `Parallels of MN 10 Satipaṭṭhānasutta: Mindfulness
+/// Meditation · Suttas Map`, `Texts similar to Ds 1.1 Tikamātikā · Suttas Map`.
+pub(crate) fn text_title(locale: Locale, reference: &TextRef, view: View) -> String {
     let name = [reference.acronym.as_str(), reference.pali.as_str()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    if reference.title.is_empty() || reference.title == reference.pali {
-        format!("{name} — Suttas Map")
+    let name = if reference.title.is_empty() || reference.title == reference.pali {
+        name
     } else {
-        format!("{name}: {} — Suttas Map", reference.title)
+        td_string!(
+            locale,
+            head_text_name_titled,
+            name = name,
+            title = reference.title.as_str()
+        )
+        .to_string()
+    };
+    match view {
+        View::Parallels => td_string!(locale, head_text_title_parallels, name = name).to_string(),
+        View::Sim => td_string!(locale, head_text_title_similar, name = name).to_string(),
     }
+}
+
+/// The view a text's title names: `view` when it has the text, else `canonical`.
+pub(crate) fn title_view(view: View, in_view: bool, canonical: View) -> View {
+    if in_view { view } else { canonical }
 }
 
 /// The summaries of `gloss` and of English the data has (French and English only; another
@@ -289,6 +307,73 @@ pub(crate) fn of_request() -> FirstRender {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference(acronym: &str, pali: &str, title: &str) -> TextRef {
+        TextRef {
+            acronym: acronym.to_owned(),
+            pali: pali.to_owned(),
+            title: title.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_texts_title_names_the_view_shown() {
+        use palicanon_ui_lib::Language;
+        let english = Locale::from(Language::En);
+        let mn10 = reference("MN 10", "Satipaṭṭhānasutta", "Mindfulness Meditation");
+        let titles = [
+            (
+                text_title(english, &mn10, View::Parallels),
+                "Parallels of MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map",
+            ),
+            (
+                text_title(english, &mn10, View::Sim),
+                "Texts similar to MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map",
+            ),
+            (
+                text_title(english, &reference("AN 1.17", "", ""), View::Parallels),
+                "Parallels of AN 1.17 · Suttas Map",
+            ),
+            (
+                text_title(
+                    english,
+                    &reference("Ds 1.1", "Tikamātikā", "Tikamātikā"),
+                    View::Sim,
+                ),
+                "Texts similar to Ds 1.1 Tikamātikā · Suttas Map",
+            ),
+            (
+                text_title(
+                    Locale::from(Language::Fr),
+                    &reference("DN 7", "Jāliyasutta", "Les questions de Jāliya"),
+                    View::Parallels,
+                ),
+                "Parallèles de DN 7 Jāliyasutta : Les questions de Jāliya · Suttas Map",
+            ),
+            (
+                text_title(
+                    Locale::from(Language::Vi),
+                    &reference("DN 7", "Jāliyasutta", "With Jāliya"),
+                    View::Sim,
+                ),
+                "Các bài kinh giống DN 7 Jāliyasutta: With Jāliya · Suttas Map",
+            ),
+        ];
+        for (title, expected) in &titles {
+            assert_eq!(title, expected);
+            assert!(!title.contains('—'), "{title}");
+        }
+    }
+
+    #[test]
+    fn a_text_the_view_lacks_is_titled_by_its_canonical_view() {
+        assert_eq!(
+            title_view(View::Parallels, true, View::Sim),
+            View::Parallels
+        );
+        assert_eq!(title_view(View::Sim, true, View::Parallels), View::Sim);
+        assert_eq!(title_view(View::Parallels, false, View::Sim), View::Sim);
+    }
 
     #[test]
     fn a_page_without_its_first_render_says_so() {

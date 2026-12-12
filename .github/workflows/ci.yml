@@ -308,6 +308,7 @@ jobs:
       - run: python3 scripts/check_workflows.py
       # No JavaScript at all (tasks 008, 022).
       - run: python3 scripts/no_js_test.py
+      - run: python3 scripts/audio_texts_test.py
       - run: bash scripts/manifest-ref.test.sh
 
   tofu:

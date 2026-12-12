@@ -83,9 +83,10 @@ mod tests {
 
     /// Keys whose French or Vietnamese value is, rightly, the English one:
     /// names ("Suttas Map", "SuttaCentral", "Anattā" and
-    /// the 404 title built from them), the numeral "404", and words French
-    /// spells the same ("Audio", "Collections", "Mention", "Site").
-    const SAME_AS_ENGLISH: [(&str, &str); 14] = [
+    /// the 404 title built from them), the numeral "404", words French
+    /// spells the same ("Audio", "Collections", "Mention", "Site"), and the
+    /// Vietnamese text name with its title (`{{name}}: {{title}}`).
+    const SAME_AS_ENGLISH: [(&str, &str); 15] = [
         ("fr", "brand"),
         ("fr", "footer_nav"),
         ("fr", "head_notfound_title"),
@@ -97,6 +98,7 @@ mod tests {
         ("fr", "views_label_liens"),
         ("vi", "brand"),
         ("vi", "head_notfound_title"),
+        ("vi", "head_text_name_titled"),
         ("vi", "notfound_eyebrow"),
         ("vi", "notfound_title"),
         ("vi", "views_label_liens"),

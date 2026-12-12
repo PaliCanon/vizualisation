@@ -21,10 +21,13 @@
 //!   browser in the page.
 //! - `fetch`: the data files, read by the browser through the host's `MapData` and parsed.
 //! - `site_data`: the site's `MapData`, the files at the manifest's hashed URLs.
+//! - `audio`: which texts audio.palicanon.app has a recording of (the committed
+//!   `audio_texts.txt`).
 //! - `live`: `LiveMap`, the state of the map screen as signals, `EngineView` and the UI
 //!   around it.
 
 pub(crate) mod address;
+pub mod audio;
 pub(crate) mod cookies;
 pub(crate) mod description;
 pub mod draw;

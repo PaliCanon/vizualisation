@@ -228,7 +228,7 @@ fn the_head_renderer_gets_the_maps_head() {
     };
     assert_eq!(
         title,
-        "MN 10 Satipaṭṭhānasutta: Mindfulness Meditation — Suttas Map"
+        "Texts similar to MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map"
     );
     assert_eq!(path, "/mn10");
     let (_, heads) = render(Mount::App, "/map/sim");
@@ -237,7 +237,7 @@ fn the_head_renderer_gets_the_maps_head() {
     };
     assert_eq!(
         title,
-        "Suttas Map — the links between the suttas of the Pāli Canon"
+        "Suttas Map: the links between the suttas of the Pāli Canon"
     );
     assert_eq!(path, "/sim");
     let (_, heads) = render(Mount::App, "/map/MN10");
@@ -270,6 +270,58 @@ fn the_read_link_is_an_https_link_in_a_new_tab() {
             !html[start..at].contains("</a>"),
             "{path}: the label is inside the link: {}",
             &html[start..at]
+        );
+    }
+}
+
+/// 029: a text audio.palicanon.app has a recording of links to it in a new tab, followed,
+/// in the fragment as on the site; a text audio lacks shows no such link.
+#[test]
+fn a_recorded_text_links_to_audio_in_a_new_tab() {
+    for (mount, path, uid, acronym) in [
+        (Mount::App, "/map/dn7", "dn7", "DN 7"),
+        (Mount::Root, "/dn7", "dn7", "DN 7"),
+        (
+            Mount::App,
+            "/map/sim/sn12.72-81",
+            "sn12.72-81",
+            "SN 12.72-81",
+        ),
+        (Mount::Root, "/sim/sn12.72-81", "sn12.72-81", "SN 12.72-81"),
+    ] {
+        let (html, _) = render(mount, path);
+        let label = format!("Listen to {acronym}");
+        let at = html
+            .find(&label)
+            .unwrap_or_else(|| panic!("{path}: the listen link: {html}"));
+        let start = html[..at].rfind("<a ").expect(&html);
+        let tag = tag_around(&html[start..], "<a ");
+        assert!(
+            tag.contains(&format!(r#"href="https://audio.palicanon.app/s/{uid}""#)),
+            "{path}: {tag}"
+        );
+        assert!(tag.contains(r#"target="_blank""#), "{path}: {tag}");
+        assert!(tag.contains(r#"rel="noopener""#), "{path}: {tag}");
+        assert!(!tag.contains("nofollow"), "{path}: followed: {tag}");
+    }
+    for (mount, path) in [
+        (Mount::App, "/map/ds1.1"),
+        (Mount::Root, "/ds1.1"),
+        (Mount::Root, "/an1.17"),
+        (Mount::App, "/map/an1.17"),
+    ] {
+        let (html, _) = render(mount, path);
+        assert!(
+            html.contains("Read on SuttaCentral"),
+            "{path}: the text's panel: {html}"
+        );
+        assert!(
+            !html.contains("https://audio.palicanon.app/s/"),
+            "{path}: no recording: {html}"
+        );
+        assert!(
+            !html.contains("Listen to"),
+            "{path}: no listen link: {html}"
         );
     }
 }

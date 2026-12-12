@@ -15,6 +15,7 @@ use palicanon_ui_lib::{Icon, IconName, language_signal};
 use serde::{Deserialize, Serialize};
 
 use crate::catalogue::strings;
+use crate::map::audio::recording;
 use crate::map::draw::Scene;
 use crate::map::model::{panel_translators, place};
 use crate::map::ui::section::Section;
@@ -150,9 +151,15 @@ pub fn TextPanel(
                 <div class="pb-4">
                     {sections
                         .into_iter()
-                        .map(|section| {
+                        .enumerate()
+                        .map(|(k, section)| {
                             view! {
-                                <NeighbourList section=section on_pick=on_pick href_of=href_of />
+                                <NeighbourList
+                                    section=section
+                                    on_pick=on_pick
+                                    href_of=href_of
+                                    open_by_default=k == 0
+                                />
                             }
                         })
                         .collect_view()}
@@ -223,11 +230,19 @@ fn PanelBar(
 }
 
 /// The open text: its reference, summary, place and "Read on SuttaCentral" (TextPanel.tsx
-/// lines 66–76).
+/// lines 66–76), then "Listen to DN 7" when audio.palicanon.app has a recording of it.
 #[component]
 fn PanelHeading(item: TextItem, place: String) -> impl IntoView {
     let t = strings();
     let href = read_href(&item.uid);
+    let acronym = item.reference.acronym.clone();
+    let listen = recording(&item.uid).map(|href| {
+        view! {
+            <ReadLink href=href>
+                {move || td_string!(t.locale(), panel_listen, id = acronym.as_str()).to_string()}
+            </ReadLink>
+        }
+    });
     view! {
         <div data-map-heading="" class="px-4 pt-4">
             <div>
@@ -239,18 +254,20 @@ fn PanelHeading(item: TextItem, place: String) -> impl IntoView {
             <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
                 <span>{place}</span>
                 <ReadLink href=href>{move || td_string!(t.locale(), panel_read)}</ReadLink>
+                {listen}
             </div>
         </div>
     }
 }
 
 /// One link type's neighbours, a folding section of cards (TextPanel.tsx lines 78–88), each a
-/// link to the neighbour's address (`href_of`).
+/// link to the neighbour's address (`href_of`); open with the text when `open_by_default`.
 #[component]
 fn NeighbourList(
     section: NeighbourSection,
     on_pick: Callback<usize>,
     href_of: Callback<String, String>,
+    open_by_default: bool,
 ) -> impl IntoView {
     let t = strings();
     let name = section.type_name.clone();
@@ -267,7 +284,7 @@ fn NeighbourList(
         })
         .collect_view();
     view! {
-        <Section id=section.type_name title=title count=count>
+        <Section id=section.type_name title=title count=count open_by_default=open_by_default>
             <ul class="divide-y divide-line px-2">{cards}</ul>
         </Section>
     }
@@ -521,14 +538,93 @@ mod tests {
         for acronym in [">DN 1<", ">MN 2<", ">MN 10<"] {
             assert!(html.matches(acronym).count() >= 1, "{acronym}: {html}");
         }
-        assert_eq!(
-            html.matches("aria-expanded=\"false\"").count(),
-            2,
-            "folded: {html}"
-        );
         // Credits.tsx:13 no translator line in SuttaCentral's English; no DPD outside a vectorial view
         assert!(!html.contains("Translated by"), "{html}");
         assert!(!html.contains("Digital Pāḷi Dictionary"), "{html}");
+    }
+
+    /// The `class="…"` attribute of `tag`.
+    #[cfg(feature = "ssr")]
+    fn class_of(tag: &str) -> &str {
+        let at = tag.find(r#"class=""#).expect(tag) + r#"class=""#.len();
+        &tag[at..at + tag[at..].find('"').expect(tag)]
+    }
+
+    /// The `<a ` tag that opens before `label` in `html`.
+    #[cfg(feature = "ssr")]
+    fn link_before(html: &str, label: &str) -> String {
+        use crate::map::ui::test_support::tag_around;
+
+        let at = html
+            .find(label)
+            .unwrap_or_else(|| panic!("{label}: {html}"));
+        let start = html[..at].rfind("<a ").expect(html);
+        assert!(
+            !html[start..at].contains("</a>"),
+            "{label} is inside the link: {}",
+            &html[start..at]
+        );
+        tag_around(&html[start..], "<a ")
+    }
+
+    /// 029: a text audio.palicanon.app has a recording of links to it after "Read on
+    /// SuttaCentral", the same link, in the reader's language.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn the_panel_links_a_recorded_text_to_its_recording() {
+        let f = Fixture::new();
+        for (language, read_label, listen_label) in [
+            (Language::En, "Read on SuttaCentral", "Listen to MN 1"),
+            (Language::Fr, "Lire sur SuttaCentral", "Écouter MN 1"),
+            (Language::Vi, "Đọc trên SuttaCentral", "Nghe MN 1"),
+        ] {
+            let html = render_panel(language, mn1(&f, language, &Scene::new(&f.graph)));
+            assert!(
+                html.contains(listen_label),
+                "{language:?} {listen_label}: {html}"
+            );
+            let listen = link_before(&html, listen_label);
+            assert!(
+                listen.contains(r#"href="https://audio.palicanon.app/s/mn1""#),
+                "{language:?}: {listen}"
+            );
+            assert!(listen.contains(r#"target="_blank""#), "{listen}");
+            assert!(listen.contains(r#"rel="noopener""#), "{listen}");
+            assert!(!listen.contains("nofollow"), "followed: {listen}");
+            let read = link_before(&html, read_label);
+            assert_eq!(class_of(&listen), class_of(&read), "the read link's look");
+            assert!(
+                html.find(read_label) < html.find(listen_label),
+                "the read link first: {html}"
+            );
+        }
+    }
+
+    /// 029 Q4: the first neighbours' section opens with the text, the others stay folded.
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn the_first_section_opens_with_the_text() {
+        let f = Fixture::new();
+        let html = render_panel(Language::En, mn1(&f, Language::En, &Scene::new(&f.graph)));
+        assert_eq!(
+            html.matches(r#"aria-expanded="true""#).count(),
+            1,
+            "one open: {html}"
+        );
+        assert_eq!(
+            html.matches(r#"aria-expanded="false""#).count(),
+            1,
+            "one folded: {html}"
+        );
+        assert!(
+            html.find(r#"aria-expanded="true""#) < html.find(r#"aria-expanded="false""#),
+            "the open one first: {html}"
+        );
+        assert_eq!(
+            html.matches("<div hidden").count(),
+            1,
+            "the second section folded: {html}"
+        );
     }
 
     /// Each neighbour's card is a link: its `href` is the address `href_of` gives its uid,

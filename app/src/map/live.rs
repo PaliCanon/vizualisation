@@ -34,7 +34,7 @@ use crate::map::cookies;
 use crate::map::description;
 use crate::map::draw::Scene;
 use crate::map::engine_view::{EngineInput, EngineView, Hover as Pointed, LinksAt, take_links};
-use crate::map::first::{FirstOpen, FirstRender, panel_without_links, text_title};
+use crate::map::first::{FirstOpen, FirstRender, panel_without_links, text_title, title_view};
 use crate::map::legend::{self, Legend as LegendState};
 use crate::map::model::{Blurbs, Graph, Pairs, Translations, index_of, next_trail, text_ref};
 use crate::map::open_text::highlighted;
@@ -454,6 +454,18 @@ fn MapView(
     let panel_shown = Signal::derive(move || panel.with(Option::is_some));
 
     // ---------- The head ----------
+    // Whether the view shown has the text `uid`, as the panel reads it: the loaded view's
+    // index once in, else the server's opened text.
+    let in_view = {
+        let opened = opened.clone();
+        move |uid: &str| -> bool {
+            if ready.get() {
+                index.with(|index| index.as_ref().is_some_and(|index| index.contains_key(uid)))
+            } else {
+                opened(uid).is_some_and(|text| text.index_in_view.is_some())
+            }
+        }
+    };
     let canonical = move |uid: &str| -> View {
         if let Some(text) = opened(uid) {
             return text.canonical;
@@ -474,10 +486,15 @@ fn MapView(
             panel.with(|panel| {
                 let panel = panel.as_ref()?;
                 let item = &panel.item;
+                let canonical = canonical(&uid);
                 Some((
-                    text_title(&item.reference),
+                    text_title(
+                        locale,
+                        &item.reference,
+                        title_view(view.get(), in_view(&uid), canonical),
+                    ),
                     description::text(locale, &item.reference, &panel.place, item.blurb.as_deref()),
-                    address(canonical(&uid), Some(&uid), None),
+                    address(canonical, Some(&uid), None),
                 ))
             })
         });

@@ -91,6 +91,7 @@ a field of `content_<lang>.rs`'s `PAGES`.
 - `panel.back` → `panel_back`
 - `panel.trail` → `panel_trail`
 - `panel.close` → `panel_close`
+- `panel_listen` (no React origin, task 029)
 
 ### `tooltip`
 
@@ -146,6 +147,9 @@ a field of `content_<lang>.rs`'s `PAGES`.
 
 - `head.home_title` → `head_home_title`
 - `head_text_description` (no React origin, task 028)
+- `head_text_name_titled` (no React origin, task 029)
+- `head_text_title_parallels` (no React origin, task 029)
+- `head_text_title_similar` (no React origin, task 029)
 - `head.home_description` → `head_home_description`
 - `head.notfound_title` → `head_notfound_title`
 

@@ -480,8 +480,8 @@ mod tests {
     #[cfg(feature = "ssr")]
     #[test]
     fn each_route_has_its_title_and_canonical() {
-        let home = "Suttas Map — the links between the suttas of the Pāli Canon";
-        let mn10 = "MN 10 Satipaṭṭhānasutta: Mindfulness Meditation — Suttas Map";
+        let home = "Suttas Map: the links between the suttas of the Pāli Canon";
+        let mn10 = "Texts similar to MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map";
         for (path, title, canonical) in [
             ("/", home, "/"),
             ("/sim", home, "/sim"),
@@ -514,6 +514,38 @@ mod tests {
             );
             assert!(
                 head.contains(r#""@type":"WebApplication""#),
+                "{path}: {head}"
+            );
+        }
+    }
+
+    /// A text's title names the view whose neighbours its panel shows: the address's view
+    /// when it has the text, else the text's canonical view (task 029).
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_texts_title_names_the_view_its_panel_shows() {
+        let ds1_1 = "Texts similar to Ds 1.1 Tikamātikā: Mātikā of Triplets · Suttas Map";
+        for (path, title) in [
+            (
+                "/mn10",
+                "Parallels of MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map",
+            ),
+            (
+                "/dn7",
+                "Parallels of DN 7 Jāliyasutta: With Jāliya · Suttas Map",
+            ),
+            ("/an1.17", "Parallels of AN 1.17 · Suttas Map"),
+            ("/sim/ds1.1", ds1_1),
+            ("/ds1.1", ds1_1),
+        ] {
+            let html = render_document(path);
+            let head = &html[..html.find("</head>").expect(&html)];
+            assert!(
+                head.contains(&format!("<title>{title}</title>")),
+                "{path}: {head}"
+            );
+            assert!(
+                head.contains(&format!(r#"<meta property="og:title" content="{title}">"#)),
                 "{path}: {head}"
             );
         }
@@ -583,7 +615,7 @@ mod tests {
             let head = &html[..html.find("</head>").expect(&html)];
             assert!(head.contains(noindex), "{path}: {head}");
             assert!(
-                head.contains("<title>Anattā — Suttas Map</title>"),
+                head.contains("<title>Anattā · Suttas Map</title>"),
                 "{head}"
             );
         }
@@ -754,7 +786,7 @@ mod tests {
         let head = &html[..html.find("</head>").expect(&html)];
         assert!(
             head.contains(
-                "<title>MN 10 Satipaṭṭhānasutta: Mindfulness Meditation — Suttas Map</title>"
+                "<title>Texts similar to MN 10 Satipaṭṭhānasutta: Mindfulness Meditation · Suttas Map</title>"
             ),
             "{head}"
         );
@@ -930,7 +962,7 @@ mod tests {
             let html = render_document(path);
             assert!(html.contains(">Anattā</h1>"), "{path}: {html}");
             assert!(
-                html.contains("<title>Anattā — Suttas Map</title>"),
+                html.contains("<title>Anattā · Suttas Map</title>"),
                 "{path}"
             );
             assert!(!html.contains("suttacentral.net/zz999"), "{path}: {html}");

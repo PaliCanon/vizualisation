@@ -1,9 +1,10 @@
 //! A titled section of the text panel that folds (`src/components/Section.tsx`): closed until
-//! the reader opens it; open or closed is remembered per section in the browser's
-//! localStorage (`suttasmap.section.v2.<id>`, the React page's key, so a reader's choices
-//! carry over), and only once the reader has toggled it. The content is rendered folded too
-//! (`hidden`), so the server's page lists every neighbour; the browser reads the remembered
-//! state after hydrating, so the first render is the same on both sides.
+//! the reader opens it, but the panel's first section, open with the text until the reader
+//! folds it; open or closed is remembered per section in the browser's localStorage
+//! (`suttasmap.section.v2.<id>`, the React page's key, so a reader's choices carry over), and
+//! only once the reader has toggled it. The content is rendered folded too (`hidden`), so the
+//! server's page lists every neighbour; the browser reads the remembered state after
+//! hydrating, so the first render is the same on both sides.
 
 use leptos::prelude::*;
 use palicanon_ui_lib::{Icon, IconName};
@@ -19,10 +20,14 @@ pub fn stored_open(value: Option<&str>) -> bool {
     value == Some("1")
 }
 
-/// Whether a read of the storage says open: a refused read (`Err`, a private window) is
-/// closed, as nothing stored.
-pub fn remembered<E>(read: Result<Option<String>, E>) -> bool {
-    stored_open(read.ok().flatten().as_deref())
+/// Whether a read of the storage says open: `"1"` open, `"0"` folded; nothing stored, any
+/// other value or a refused read (`Err`, a private window) is `default`.
+pub fn remembered_or<E>(read: Result<Option<String>, E>, default: bool) -> bool {
+    match read.ok().flatten().as_deref() {
+        Some("1") => true,
+        Some("0") => false,
+        _ => default,
+    }
 }
 
 /// The value stored for `open` (Section.tsx line 22).
@@ -42,16 +47,20 @@ pub fn Section(
     /// How many items it holds, after the title.
     #[prop(optional)]
     count: Option<usize>,
+    /// Open until the reader folds it: the panel's first section.
+    #[prop(optional)]
+    open_by_default: bool,
     /// The content.
     children: Children,
 ) -> impl IntoView {
-    let open = RwSignal::new(false);
+    let open = RwSignal::new(open_by_default);
     let key = storage_key(&id);
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     {
-        // After hydrating: the server rendered it closed, as the browser's first render.
+        // After hydrating: the server rendered it as `open_by_default`, as the browser's first
+        // render.
         let key = key.clone();
-        Effect::new(move |_| open.set(remembered(storage::get(&key))));
+        Effect::new(move |_| open.set(remembered_or(storage::get(&key), open_by_default)));
     }
     let toggle = move |_| {
         let next = !open.get_untracked();
@@ -131,10 +140,38 @@ mod tests {
     fn a_section_is_remembered_under_its_own_key_and_a_refused_storage_keeps_it_closed() {
         assert_eq!(storage_key("similar"), "suttasmap.section.v2.similar");
         assert_ne!(storage_key("full"), storage_key("resembling"));
-        assert!(remembered::<()>(Ok(Some("1".to_owned()))));
-        assert!(!remembered::<()>(Ok(Some("0".to_owned()))));
-        assert!(!remembered::<()>(Ok(None)));
-        assert!(!remembered(Err("SecurityError")), "a refused read");
+        assert!(remembered_or::<()>(Ok(Some("1".to_owned())), false));
+        assert!(!remembered_or::<()>(Ok(Some("0".to_owned())), false));
+        assert!(!remembered_or::<()>(Ok(None), false));
+        assert!(
+            !remembered_or(Err("SecurityError"), false),
+            "a refused read"
+        );
+    }
+
+    /// 029 Q4: the first section opens with the text; a reader's stored choice wins.
+    #[test]
+    fn a_stored_choice_wins_over_the_default() {
+        assert!(
+            !remembered_or::<()>(Ok(Some("0".to_owned())), true),
+            "a stored \"0\" folds an open-by-default section"
+        );
+        assert!(
+            remembered_or::<()>(Ok(Some("1".to_owned())), false),
+            "a stored \"1\" opens a folded section"
+        );
+        assert!(
+            remembered_or::<()>(Ok(None), true),
+            "nothing stored: the default"
+        );
+        assert!(
+            remembered_or(Err("SecurityError"), true),
+            "a refused read: the default"
+        );
+        assert!(
+            remembered_or::<()>(Ok(Some("open".to_owned())), true),
+            "another value: the default"
+        );
     }
 
     #[cfg(feature = "ssr")]
@@ -159,5 +196,25 @@ mod tests {
         // Folded, yet in the page: the server lists every neighbour.
         assert!(html.contains("inside"), "{html}");
         assert!(html.contains("<div hidden"), "{html}");
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_section_open_by_default_renders_open() {
+        use palicanon_ui_lib::Language;
+
+        use crate::map::ui::test_support::{plain, render, tag_around};
+
+        let html = plain(&render(Language::En, || {
+            view! {
+                <Section id="full" title="Full parallel".to_owned() count=2 open_by_default=true>
+                    <p>"inside"</p>
+                </Section>
+            }
+        }));
+        let button = tag_around(&html, "aria-expanded");
+        assert!(button.contains(r#"aria-expanded="true""#), "open: {button}");
+        assert!(!html.contains("<div hidden"), "not folded: {html}");
+        assert!(html.contains("inside"), "{html}");
     }
 }

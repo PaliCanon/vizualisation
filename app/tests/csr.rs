@@ -352,6 +352,20 @@ fn click_canvas(x: f64, y: f64) {
     }
 }
 
+/// A click on the card `card` (button 0, bubbling, cancelable), `ctrl` held or not; whether
+/// the click was left to run its default action (`dispatch_event`'s answer: false when a
+/// listener prevented it).
+fn click_card(card: &web_sys::HtmlElement, ctrl: bool) -> bool {
+    let init = web_sys::MouseEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_button(0);
+    init.set_ctrl_key(ctrl);
+    let event =
+        web_sys::MouseEvent::new_with_mouse_event_init_dict("click", &init).expect("an event");
+    card.dispatch_event(&event).expect("dispatched")
+}
+
 /// Clicks the canvas on a grid until a text is selected (the address goes to `/map/<uid>`);
 /// whether one was.
 fn select_by_click() -> bool {
@@ -422,6 +436,63 @@ async fn the_map_mounts_and_unmounts_under_map() {
     visit("/map/mn10");
     until("MN 10's panel", || text().contains("Satipaṭṭhāna")).await;
     assert_eq!(location(), "/map/mn10");
+
+    // ---------- A neighbour's card: a plain click stays in the page, a ctrl-click not ----------
+    // A marker on `window`: a document load would wipe it.
+    js_sys::Reflect::set(&window(), &"suttasmapNoLoad".into(), &JsValue::TRUE).expect("set");
+    until("DN 22's card", || {
+        host_element(r#"li > a[href="/map/dn22"]"#).is_some()
+    })
+    .await;
+    let card = host_element(r#"li > a[href="/map/dn22"]"#).expect("DN 22's card");
+    let followed = click_card(&card, false);
+    assert!(!followed, "a plain click on a card is prevented");
+    // The trail, not the title: MN 10's panel already shows "Mahāsatipaṭṭhāna" on DN 22's card.
+    let trail = || {
+        host_element(r#"ol[aria-label="Texts visited"]"#)
+            .and_then(|ol| ol.text_content())
+            .unwrap_or_default()
+    };
+    until("DN 22's panel", || {
+        location() == "/map/dn22" && trail().contains("DN 22")
+    })
+    .await;
+    let trail = trail();
+    let mn10 = trail.find("MN 10");
+    let dn22 = trail.find("DN 22");
+    assert!(
+        matches!((mn10, dn22), (Some(a), Some(b)) if a < b),
+        "the trail is MN 10 › DN 22: {trail}"
+    );
+    assert_eq!(
+        js_sys::Reflect::get(&window(), &"suttasmapNoLoad".into()).expect("got"),
+        JsValue::TRUE,
+        "no document load"
+    );
+    // A ctrl-click: a listener on the document sees whether the card prevented it, then
+    // prevents it itself so the page stays.
+    let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+    let listener = {
+        let seen = seen.clone();
+        wasm_bindgen::closure::Closure::<dyn Fn(web_sys::Event)>::new(move |ev: web_sys::Event| {
+            seen.set(Some(ev.default_prevented()));
+            ev.prevent_default();
+        })
+    };
+    document()
+        .add_event_listener_with_callback("click", listener.as_ref().unchecked_ref())
+        .expect("listening");
+    let card = host_element(r#"li > a[href^="/map/"]"#).expect("a card");
+    click_card(&card, true);
+    document()
+        .remove_event_listener_with_callback("click", listener.as_ref().unchecked_ref())
+        .expect("removed");
+    assert_eq!(
+        seen.get(),
+        Some(false),
+        "a ctrl-click is left to the browser"
+    );
+    assert_eq!(location(), "/map/dn22");
     visit("/map/zz999");
     until("the 404", || text().contains("Anattā")).await;
     let home = document()

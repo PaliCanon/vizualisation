@@ -75,6 +75,7 @@ Dockerfile copies them into the image, read once at boot):
 | `public/graph-sim.json`, `.bin` | The whole canon (7,286 texts), pairs of texts by similarity | pali-embedder: bilara-data `root/pli/ms` + DPD |
 | `public/translations.json` | Texts translated into en / fr / vi on SuttaCentral, with their titles | bilara-data `translation/`, sc-data `html_text/*/pli` |
 | `public/blurbs-en.json`, `blurbs-fr.json` | SuttaCentral's summary of each text, in en / fr | SuttaCentral |
+| `app/src/map/audio_texts.txt` | The texts audio.palicanon.app has a recording of | audio's `catalogue.json`, by `scripts/audio_texts.py`, by hand |
 
 The graph and translation files were built by Node scripts (`scripts/build-graph.mjs`,
 `build-similarity.mjs`, `build-translations.mjs`; the vectors read from
@@ -147,6 +148,7 @@ The same in CI (`.github/workflows/ci.yml`, one job per group), plus `cargo chec
 ```sh
 python3 scripts/check_workflows_test.py && python3 scripts/check_workflows.py
 python3 scripts/no_js_test.py
+python3 scripts/audio_texts_test.py
 bash scripts/manifest-ref.test.sh
 (cd infra && tofu fmt -check -recursive && tofu init -backend=false && tofu validate)
 ```
